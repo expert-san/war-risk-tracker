@@ -20,6 +20,9 @@ TARGET_ASSETS = [
     {"symbol": "BA.L", "name": "BAE Systems (영국)", "category": "defense_eu"},
     {"symbol": "RHM.DE", "name": "Rheinmetall (독일)", "category": "defense_eu"},
 
+    # 3-1. 일본 대표 방산주 (JP Defense) - 인도·태평양 및 대만해협 지표
+    {"symbol": "7011.T", "name": "Mitsubishi Heavy Industries (일본)", "category": "defense_jp"},
+
     # 4. 에너지 / 전략 원자재 (Energy & Commodities)
     {"symbol": "CL=F", "name": "WTI Crude Oil Futures", "category": "oil"},
     {"symbol": "BZ=F", "name": "Brent Crude Oil Futures", "category": "oil"},
@@ -28,8 +31,15 @@ TARGET_ASSETS = [
     {"symbol": "SI=F", "name": "Silver Futures (은)", "category": "commodities"},
     {"symbol": "HG=F", "name": "Copper Futures (구리)", "category": "commodities"},
 
+    # 4-1. 전시 식량안보 / 해운 물류 / 반도체 공급망 선행 지표
+    {"symbol": "ZW=F", "name": "Wheat Futures (밀 선물)", "category": "agriculture"},
+    {"symbol": "ZC=F", "name": "Corn Futures (옥수수 선물)", "category": "agriculture"},
+    {"symbol": "BDRY", "name": "Breakwave Dry Bulk Shipping ETF (해운 운임)", "category": "shipping"},
+    {"symbol": "TSM", "name": "TSMC ADR (대만해협 반도체 리스크)", "category": "semiconductor"},
+
     # 5. 환율, 금리 및 변동성 지표 (Macro & Volatility)
     {"symbol": "DX-Y.NYB", "name": "US Dollar Index (달러인덱스)", "category": "fx"},
+    {"symbol": "EURUSD=X", "name": "EUR/USD (유로/달러)", "category": "fx"},
     {"symbol": "KRW=X", "name": "USD/KRW (원/달러 환율)", "category": "fx_kr"},
     {"symbol": "^VIX", "name": "CBOE Volatility Index (공포지수)", "category": "volatility"},
     {"symbol": "^TNX", "name": "US 10Y Treasury Yield (미 국채 10년물 금리)", "category": "bonds"},

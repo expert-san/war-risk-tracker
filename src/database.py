@@ -127,6 +127,22 @@ def init_db(db_path: str = DB_PATH) -> None:
     )
     """)
 
+    # 8. threat_signals: 특수 전쟁 전조 신호 (사이버전, 핵/화생방, 해상봉쇄, 외교/제재)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS threat_signals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        signal_type TEXT NOT NULL, -- cyber_warfare, nuclear_cbrn, maritime_chokepoint, diplomatic_sanctions
+        region TEXT,
+        severity TEXT NOT NULL, -- 보통, 중요, 심각
+        description TEXT NOT NULL,
+        source TEXT,
+        link TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(date, signal_type, description)
+    )
+    """)
+
     conn.commit()
     conn.close()
 
@@ -253,6 +269,22 @@ def save_alert(alert_data: Dict[str, Any], db_path: str = DB_PATH) -> None:
     conn.close()
 
 
+def save_threat_signals(records: List[Dict[str, Any]], db_path: str = DB_PATH) -> None:
+    """특수 전쟁 전조 신호 저장 (중복 방지)"""
+    if not records:
+        return
+    conn = get_connection(db_path)
+    cursor = conn.cursor()
+    for r in records:
+        cursor.execute("""
+        INSERT INTO threat_signals (date, signal_type, region, severity, description, source, link)
+        VALUES (:date, :signal_type, :region, :severity, :description, :source, :link)
+        ON CONFLICT(date, signal_type, description) DO NOTHING
+        """, r)
+    conn.commit()
+    conn.close()
+
+
 def get_latest_risk_score(db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
     """가장 최근 위험도 점수 조회"""
     conn = get_connection(db_path)
@@ -264,12 +296,24 @@ def get_latest_risk_score(db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
 
 
 def get_recent_risk_history(days: int = 30, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
-    """최근 N일간의 위험도 점수 이력 조회"""
+    """가장 최근 N일간의 위험도 점수 이력을 오래된 순(ASC)으로 조회"""
     conn = get_connection(db_path)
     cursor = conn.cursor()
     cursor.execute("""
-    SELECT * FROM risk_scores ORDER BY date ASC LIMIT ?
+    SELECT * FROM (
+        SELECT * FROM risk_scores ORDER BY date DESC LIMIT ?
+    ) ORDER BY date ASC
     """, (days,))
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_all_risk_history(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """전체 위험도 점수 이력을 날짜 순(ASC)으로 조회"""
+    conn = get_connection(db_path)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM risk_scores ORDER BY date ASC")
     rows = cursor.fetchall()
     conn.close()
     return [dict(r) for r in rows]

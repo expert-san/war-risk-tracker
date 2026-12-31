@@ -13,6 +13,7 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
     triggers: List[str] = []
 
     oil_changes: List[float] = []
+    agri_changes: List[float] = []
     defense_global_changes: List[float] = []
     defense_kr_changes: List[float] = []
     sp500_change = 0.0
@@ -20,6 +21,7 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
 
     for m in market_records:
         cat = m.get("category", "")
+        symbol = m.get("symbol", "")
         name = m.get("name", "")
         c7 = m.get("change_7d", 0.0) or 0.0
         price = m.get("price", 0.0) or 0.0
@@ -32,6 +34,18 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
                 triggers.append(f"천연가스({name}) 7일간 급등 ({c7:+.1f}%)")
             elif c7 >= 5.0:
                 market_score += 6.0
+        elif cat == "agriculture":  # 전시 식량안보(밀, 옥수수)
+            agri_changes.append(c7)
+        elif cat == "shipping":  # 글로벌 해운 운임
+            if c7 >= 12.0:
+                market_score += 8.0
+                triggers.append(f"글로벌 해운 운임({name}) 7일간 급등 ({c7:+.1f}%)")
+            elif c7 >= 6.0:
+                market_score += 4.0
+        elif cat == "semiconductor":  # TSMC (대만해협 리스크 선행)
+            if c7 <= -7.0:
+                market_score += 8.0
+                triggers.append(f"TSMC(대만해협 리스크 선행) 7일간 급락 ({c7:+.1f}%)")
         elif cat == "gold":
             if c7 >= 4.0:
                 market_score += 10.0
@@ -45,6 +59,10 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
             elif price >= 20.0:
                 market_score += 12.0
                 triggers.append(f"공포지수(VIX) 경계선 돌파 ({price:.1f})")
+        elif cat == "fx" and symbol == "EURUSD=X":  # 유로화 급락 (유럽 위기 신호)
+            if c7 <= -2.5:
+                market_score += 6.0
+                triggers.append(f"유로/달러 급락(유럽 리스크 확대, {c7:+.1f}%)")
         elif cat == "fx_kr":  # 원/달러 환율
             if c7 >= 2.5:
                 market_score += 10.0
@@ -55,7 +73,7 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
             if c7 <= -6.0:
                 market_score += 8.0
                 triggers.append(f"미 국채 10년물 금리 급락(안전자산 채권 쏠림, {c7:+.1f}%)")
-        elif cat in ("defense", "defense_us", "defense_eu"):
+        elif cat in ("defense", "defense_us", "defense_eu", "defense_jp"):
             defense_global_changes.append(c7)
         elif cat == "defense_kr":
             defense_kr_changes.append(c7)
@@ -72,6 +90,15 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
             triggers.append(f"국제유가(WTI/브렌트 평균) 7일간 급등 ({avg_oil_7d:+.1f}%)")
         elif avg_oil_7d >= 3.0:
             market_score += 9.0
+
+    # 곡물(밀·옥수수 평균) 평가
+    if agri_changes:
+        avg_agri_7d = sum(agri_changes) / len(agri_changes)
+        if avg_agri_7d >= 8.0:
+            market_score += 10.0
+            triggers.append(f"식량·곡물(밀/옥수수) 7일간 급등 ({avg_agri_7d:+.1f}%)")
+        elif avg_agri_7d >= 4.0:
+            market_score += 4.0
 
     # 미국/유럽 글로벌 방산주 상대 강도 평가 (S&P 500 대비)
     if defense_global_changes:
@@ -109,6 +136,7 @@ def evaluate_wwri(
     conflict_records: List[Dict[str, Any]],
     military_events: List[Dict[str, Any]] = None,
     geopolitical_records: List[Dict[str, Any]] = None,
+    threat_signals: List[Dict[str, Any]] = None,
     prev_7d_score: float = None,
     prev_30d_score: float = None
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -204,6 +232,33 @@ def evaluate_wwri(
                 geopolitical_score = 30.0 + max(-15.0, (gpr_val - 100.0) * 0.7)
                 if gpr_val >= 140.0:
                     triggers.append(f"지정학 위험지수(GPR) 급등 ({gpr_val:.1f})")
+
+    # 4-1) 4대 특수 위협 신호 반영 (사이버전·인프라, 핵·화생방, 해상봉쇄, 외교단절/제재)
+    if threat_signals:
+        type_counts: Dict[str, int] = {}
+        severe_types: set = set()
+        for s in threat_signals:
+            st = s.get("signal_type", "")
+            type_counts[st] = type_counts.get(st, 0) + 1
+            if s.get("severity") == "심각":
+                severe_types.add(st)
+
+        type_labels = {
+            "cyber_warfare": "사이버전·인프라",
+            "nuclear_cbrn": "핵·화생방",
+            "maritime_chokepoint": "해상요충지 봉쇄",
+            "diplomatic_sanctions": "외교단절·제재"
+        }
+
+        special_geo_bonus = 0.0
+        for st, cnt in type_counts.items():
+            # 유형별 과도한 중복 가산 방지 (유형당 최대 +6점, 총 최대 +18점)
+            pts = min(6.0, cnt * 2.0 + (2.0 if st in severe_types else 0.0))
+            special_geo_bonus += pts
+            if st in severe_types and cnt >= 1:
+                triggers.append(f"특수 위협 [{type_labels.get(st, st)}] 심각 신호 감지 ({cnt}건)")
+
+        geopolitical_score += min(18.0, special_geo_bonus)
 
     # 5) 뉴스 내 긴급 키워드 감지 (강대국 직접 교전 / 핵 위협 - 부정문 제외)
     neg_kws = ["no ", "not ", "deny", "denies", "denied", "fake", "hoax", "unlikely", "계획 없", "사실무근", "부인", "가짜"]

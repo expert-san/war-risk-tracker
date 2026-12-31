@@ -12,6 +12,9 @@ SEARCH_QUERIES_EN = [
     "North Korea missile nuclear ICBM test",
     "Red Sea Houthi ship attack maritime",
     "South China Sea confrontation Philippines China",
+    "cyberattack power grid OR undersea cable cut OR GPS jamming military",
+    "Strait of Hormuz OR Suez Canal blockade OR tanker attack",
+    "embassy closed OR diplomats recalled OR declaration of war OR sanctions escalation",
     "USFK OR \"US Forces Korea\" dependents OR family evacuation OR NEO OR ordered departure",
     "\"US embassy\" Seoul evacuation OR \"leave South Korea\" OR \"Do Not Travel\""
 ]
@@ -22,6 +25,9 @@ SEARCH_QUERIES_KO = [
     "대만해협 중국 군사훈련 봉쇄",
     "북한 미사일 핵실험 도발",
     "홍해 후티 공격 상선",
+    "사이버 공격 전력망 OR 해저케이블 절단 OR GPS 교란",
+    "호르무즈 해협 봉쇄 OR 유조선 피격",
+    "대사관 폐쇄 OR 국교 단절 OR 대피령",
     "주한미군 가족 철수 OR 소개작전 OR 비전투원 대피",
     "주한 미국대사관 철수 OR 자국민 대피 OR 여행경보"
 ]
@@ -77,7 +83,32 @@ NEGATION_EXCLUSION_KEYWORDS = [
 ]
 
 
-def fetch_news_events(target_date: str = None, max_items: int = 50) -> List[Dict[str, Any]]:
+# 특수 전쟁 전조 신호 분류 키워드 (비대칭·인프라·핵·해상·외교)
+THREAT_SIGNAL_TYPES = {
+    "cyber_warfare": [
+        "cyberattack", "cyber attack", "power grid", "undersea cable", "submarine cable",
+        "gps jamming", "electronic warfare", "satellite interference", "blackout",
+        "사이버 공격", "전력망 해킹", "해저케이블", "gps 교란", "전자전", "통신망 마비"
+    ],
+    "nuclear_cbrn": [
+        "nuclear weapon", "nuclear test", "nuclear threat", "tactical nuclear",
+        "radiation", "chemical weapon", "biological weapon", "enrichment",
+        "핵실험", "전술핵", "핵 위협", "핵 배치", "원전 피격", "화학무기", "생화학", "방사능"
+    ],
+    "maritime_chokepoint": [
+        "strait of hormuz", "hormuz blockade", "suez canal", "malacca", "bab el-mandeb",
+        "tanker attack", "ship seized", "naval blockade", "red sea attack",
+        "호르무즈", "수에즈", "해상봉쇄", "유조선 피격", "상선 나포", "선박 피격", "해협 봉쇄"
+    ],
+    "diplomatic_sanctions": [
+        "embassy closed", "close embassy", "diplomats recalled", "sever ties",
+        "break diplomatic", "declaration of war", "do not travel", "martial law",
+        "대사관 폐쇄", "대사 소환", "국교 단절", "외교 단절", "선전포고", "전쟁 선포", "여행금지", "전면 제재"
+    ]
+}
+
+
+def fetch_news_events(target_date: str = None, max_items: int = 65) -> List[Dict[str, Any]]:
     """
     글로벌 RSS 및 Google News(영문/한국어) 검색 피드를 취합하여
     분쟁/군사 관련 최신 뉴스를 다각도로 수집합니다.
@@ -247,6 +278,58 @@ def extract_military_events(news_records: List[Dict[str, Any]], target_date: str
             })
 
     return events
+
+
+def extract_threat_signals(news_records: List[Dict[str, Any]], target_date: str = None) -> List[Dict[str, Any]]:
+    """
+    뉴스 기사에서 현대 전쟁의 4대 특수 전조 신호
+    (사이버전·인프라, 핵·화생방, 해상 요충지 봉쇄, 외교 단절·제재)를 분류 추출합니다.
+    """
+    if target_date is None:
+        target_date = datetime.datetime.now().strftime("%Y-%m-%d")
+
+    signals = []
+    region_map = {
+        "동유럽": ["ukraine", "russia", "baltic", "finland", "estonia", "우크라이나", "러시아", "발트해", "nato"],
+        "중동": ["israel", "iran", "hormuz", "gaza", "lebanon", "syria", "이란", "이스라엘", "호르무즈", "중동"],
+        "대만해협": ["taiwan", "china", "대만", "중국"],
+        "한반도": ["north korea", "south korea", "pyongyang", "usfk", "북한", "평양", "주한미군", "한반도", "한국"],
+        "홍해·아덴만": ["red sea", "houthi", "yemen", "suez", "홍해", "후티", "예멘", "수에즈"],
+        "남중국해": ["south china sea", "philippines", "malacca", "남중국해", "필리핀", "말라카"]
+    }
+
+    for item in news_records:
+        text = (item.get("title", "") + " " + item.get("summary", "")).lower()
+        if any(nk in text for nk in NEGATION_EXCLUSION_KEYWORDS):
+            continue
+
+        detected_region = "기타/글로벌"
+        for region, kws in region_map.items():
+            if any(k in text for k in kws):
+                detected_region = region
+                break
+
+        for stype, kws in THREAT_SIGNAL_TYPES.items():
+            if any(k in text for k in kws):
+                if stype == "nuclear_cbrn" or any(c in text for c in ["attack", "strike", "cut", "seized", "closed", "declaration", "피격", "절단", "폐쇄", "나포", "선포", "봉쇄"]):
+                    severity = "심각"
+                elif any(m in text for m in ["warning", "threat", "risk", "alert", "경고", "위협", "우려", "교란"]):
+                    severity = "중요"
+                else:
+                    severity = "보통"
+
+                signals.append({
+                    "date": target_date,
+                    "signal_type": stype,
+                    "region": detected_region,
+                    "severity": severity,
+                    "description": item.get("title", "")[:200],
+                    "source": item.get("source", "News Monitor"),
+                    "link": item.get("link", "")
+                })
+                break
+
+    return signals
 
 
 if __name__ == "__main__":
