@@ -50,8 +50,8 @@ def fetch_geopolitical_indicators(
             "date": target_date,
             "indicator_name": "GPR_Daily",
             "value": dynamic_gpr,
-            "source": "Dynamic Geopolitical Risk Index (NLP & Market Synthesized)",
-            "notes": f"뉴스 키워드 밀도 및 시장 변동성 결합 추산 (기준선: 100)"
+            "source": "Synthetic GPR Estimate (News Density & Market Stress)",
+            "notes": f"자체 합성 추정치: 뉴스 키워드 밀도 및 시장 변동성 결합 (평시 기준선: 100)"
         },
         {
             "date": target_date,
@@ -72,12 +72,12 @@ def fetch_regional_conflict_status(target_date: str = None, news_events: List[Di
     if target_date is None:
         target_date = datetime.datetime.now().strftime("%Y-%m-%d")
 
-    # 지역별 정밀 검색 키워드 매핑
+    # 지역별 정밀 검색 키워드 매핑 (대만해협·한반도 일반 단어 오탐 방지)
     region_keywords = {
         "동유럽": ["ukraine", "russia", "우크라이나", "러시아", "동유럽", "nato", "벨라루스", "쿠르스크", "돈바스"],
         "중동": ["israel", "iran", "gaza", "lebanon", "middle east", "syria", "이란", "이스라엘", "가자", "중동", "레바논", "헤즈볼라"],
-        "대만해협": ["taiwan", "china", "taipei", "beijing", "대만", "중국", "대만해협", "라이칭더"],
-        "한반도": ["north korea", "south korea", "pyongyang", "kim jong", "북한", "미사일", "평양", "한반도", "nll", "군사분계선"],
+        "대만해협": ["taiwan strait", "adiz", "median line", "taiwan military", "taiwan blockade", "대만해협", "방공식별구역", "중간선", "대만 침공", "대만 봉쇄", "중국군 대만"],
+        "한반도": ["north korea", "pyongyang", "kim jong", "usfk", "dmz", "nll", "북한", "미사일", "평양", "한반도", "군사분계선", "주한미군"],
         "홍해·아덴만": ["red sea", "houthi", "yemen", "bab el-mandeb", "홍해", "후티", "예멘", "아덴만", "상선 공격"],
         "남중국해": ["south china sea", "philippines", "spratly", "second thomas shoal", "남중국해", "필리핀", "스프래틀리"]
     }

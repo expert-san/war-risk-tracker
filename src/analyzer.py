@@ -14,10 +14,15 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
 
     oil_changes: List[float] = []
     agri_changes: List[float] = []
-    defense_global_changes: List[float] = []
+    defense_us_individual: List[float] = []
+    defense_ita_change: float = None
+    defense_eu_changes: List[float] = []
+    defense_jp_changes: List[float] = []
     defense_kr_changes: List[float] = []
+    safe_fx_drops: List[float] = []
     sp500_change = 0.0
     kospi_change = 0.0
+    nikkei_change = 0.0
 
     for m in market_records:
         cat = m.get("category", "")
@@ -44,7 +49,7 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
                 market_score += 4.0
         elif cat == "semiconductor":  # TSMC (대만해협 리스크 선행)
             if c7 <= -7.0:
-                market_score += 8.0
+                market_score += 6.0
                 triggers.append(f"TSMC(대만해협 리스크 선행) 7일간 급락 ({c7:+.1f}%)")
         elif cat == "gold":
             if c7 >= 4.0:
@@ -59,6 +64,18 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
             elif price >= 20.0:
                 market_score += 12.0
                 triggers.append(f"공포지수(VIX) 경계선 돌파 ({price:.1f})")
+        elif cat == "credit":  # 하이일드 채권 ETF (신용 불안)
+            if c7 <= -3.0:
+                market_score += 12.0
+                triggers.append(f"하이일드 채권(HYG) 급락·신용 불안 확대 ({c7:+.1f}%)")
+            elif c7 <= -1.5:
+                market_score += 6.0
+        elif cat == "fx" and symbol == "DX-Y.NYB":  # 달러 인덱스 (안전자산 달러 쏠림)
+            if c7 >= 2.0:
+                market_score += 8.0
+                triggers.append(f"달러인덱스(DXY) 7일간 급등 ({price:.1f}, {c7:+.1f}%)")
+            elif c7 >= 1.0:
+                market_score += 4.0
         elif cat == "fx" and symbol == "EURUSD=X":  # 유로화 급락 (유럽 위기 신호)
             if c7 <= -2.5:
                 market_score += 6.0
@@ -69,18 +86,41 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
                 triggers.append(f"원/달러 환율 7일간 급등 ({price:,.1f}원, {c7:+.1f}%)")
             elif c7 >= 1.2:
                 market_score += 5.0
+        elif cat == "fx_tw":  # 대만 달러 환율 (상승 = 대만해협 자본 이탈)
+            if c7 >= 1.8:
+                market_score += 10.0
+                triggers.append(f"대만 달러(TWD) 약세 급등·자본 이탈 ({price:.2f}, {c7:+.1f}%)")
+            elif c7 >= 1.0:
+                market_score += 5.0
+        elif cat == "fx_safe":  # 엔화·스위스프랑 (USD/JPY, USD/CHF 하락 = 안전자산 강세)
+            if c7 <= -1.8:
+                safe_fx_drops.append(c7)
         elif cat == "bonds":  # 미 국채 10년물 금리 (전쟁 위기 시 안전자산 선호로 금리 급락)
             if c7 <= -6.0:
                 market_score += 8.0
                 triggers.append(f"미 국채 10년물 금리 급락(안전자산 채권 쏠림, {c7:+.1f}%)")
-        elif cat in ("defense", "defense_us", "defense_eu", "defense_jp"):
-            defense_global_changes.append(c7)
+        elif cat in ("defense", "defense_us"):
+            if symbol == "ITA":
+                defense_ita_change = c7
+            else:
+                defense_us_individual.append(c7)
+        elif cat == "defense_eu":
+            defense_eu_changes.append(c7)
+        elif cat == "defense_jp":
+            defense_jp_changes.append(c7)
         elif cat == "defense_kr":
             defense_kr_changes.append(c7)
         elif cat == "benchmark":
             sp500_change = c7
         elif cat == "benchmark_kr":
             kospi_change = c7
+        elif cat == "benchmark_jp":
+            nikkei_change = c7
+
+    # 안전자산 통화(JPY/CHF) 강세 반영
+    if safe_fx_drops:
+        market_score += min(10.0, len(safe_fx_drops) * 5.0)
+        triggers.append(f"안전자산 통화(엔화/스위스프랑) 급강세 ({len(safe_fx_drops)}종)")
 
     # 유가(WTI & 브렌트유 평균) 평가
     if oil_changes:
@@ -100,29 +140,43 @@ def calculate_market_scores(market_records: List[Dict[str, Any]]) -> Tuple[float
         elif avg_agri_7d >= 4.0:
             market_score += 4.0
 
-    # 미국/유럽 글로벌 방산주 상대 강도 평가 (S&P 500 대비)
-    if defense_global_changes:
-        avg_global_def = sum(defense_global_changes) / len(defense_global_changes)
-        rel_global = avg_global_def - sp500_change
+    # 미국·유럽 방산주 상대 강도 (중복 해소: ITA ETF 우선, 없으면 개별 4종 평균)
+    west_defense: List[float] = []
+    if defense_ita_change is not None:
+        west_defense.append(defense_ita_change)
+    elif defense_us_individual:
+        west_defense.append(sum(defense_us_individual) / len(defense_us_individual))
+    if defense_eu_changes:
+        west_defense.append(sum(defense_eu_changes) / len(defense_eu_changes))
+
+    if west_defense:
+        avg_west_def = sum(west_defense) / len(west_defense)
+        rel_global = avg_west_def - sp500_change
         if rel_global >= 5.0:
-            defense_score += 25.0
-            triggers.append(f"글로벌 방산주(미/유럽) 시장 대비 큰 폭 초과 상승 ({rel_global:+.1f}%p)")
+            defense_score += 24.0
+            triggers.append(f"글로벌 방산주(미/유럽) 시장 대비 초과 상승 ({rel_global:+.1f}%p)")
         elif rel_global >= 2.0:
-            defense_score += 15.0
+            defense_score += 14.0
             triggers.append(f"글로벌 방산주 섹터 상대 강세 ({rel_global:+.1f}%p)")
         elif rel_global <= -3.0:
             defense_score -= 8.0
 
-    # 한국 방산주 상대 강도 평가 (KOSPI 대비)
+    # 일본 방산주 상대 강도 (니케이225 대비)
+    if defense_jp_changes:
+        rel_jp = (sum(defense_jp_changes) / len(defense_jp_changes)) - nikkei_change
+        if rel_jp >= 5.0:
+            defense_score += 12.0
+            triggers.append(f"일본 방산주(미쓰비시중공업) Nikkei 대비 강세 ({rel_jp:+.1f}%p)")
+
+    # 한국 방산주 상대 강도 (수출/수주 노이즈 감안해 가산 폭 축소)
     if defense_kr_changes:
         avg_kr_def = sum(defense_kr_changes) / len(defense_kr_changes)
         rel_kr = avg_kr_def - kospi_change
-        if rel_kr >= 6.0:
-            defense_score += 20.0
+        if rel_kr >= 7.0:
+            defense_score += 12.0
             triggers.append(f"국내 K-방산주 KOSPI 대비 급등 ({rel_kr:+.1f}%p)")
-        elif rel_kr >= 2.5:
-            defense_score += 10.0
-            triggers.append(f"국내 K-방산주 상대 강세 ({rel_kr:+.1f}%p)")
+        elif rel_kr >= 3.5:
+            defense_score += 6.0
         elif rel_kr <= -4.0:
             defense_score -= 5.0
 
@@ -138,7 +192,8 @@ def evaluate_wwri(
     geopolitical_records: List[Dict[str, Any]] = None,
     threat_signals: List[Dict[str, Any]] = None,
     prev_7d_score: float = None,
-    prev_30d_score: float = None
+    prev_30d_score: float = None,
+    prev_level: str = None
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """
     기획서의 5대 핵심 축을 가중 합산하여 세계 전쟁 위험 종합지수(WWRI)를 계산합니다.
@@ -247,7 +302,9 @@ def evaluate_wwri(
             "cyber_warfare": "사이버전·인프라",
             "nuclear_cbrn": "핵·화생방",
             "maritime_chokepoint": "해상요충지 봉쇄",
-            "diplomatic_sanctions": "외교단절·제재"
+            "diplomatic_sanctions": "외교단절·제재",
+            "airspace_closure": "영공 폐쇄·NOTAM",
+            "travel_advisory": "공식 여행경보"
         }
 
         special_geo_bonus = 0.0
@@ -304,15 +361,24 @@ def evaluate_wwri(
     score_change_7d = round(wwri - prev_7d_score, 1) if prev_7d_score is not None else 0.0
     score_change_30d = round(wwri - prev_30d_score, 1) if prev_30d_score is not None else 0.0
 
-    # 경고(Alert) 수준 판단
+    # 경고(Alert) 수준 판단 (경고 피로도 개선: 상태 상승 · 급등 · 복합 고위험 중심)
+    level_rank = {"안정": 0, "관심": 1, "주의": 2, "경계": 3, "심각": 4}
+    level_escalated = (
+        prev_level is not None and level_rank.get(level, 0) > level_rank.get(prev_level, 0)
+    )
+
     alerts = []
     if emergency_detected:
         alert_level = "긴급"
-    elif wwri >= 60.0 or (score_change_7d >= 15.0):
+    elif wwri >= 60.0 or score_change_7d >= 15.0:
         alert_level = "경계"
-    elif len(triggers) >= 2 or wwri >= 40.0 or (score_change_7d >= 7.0):
+    elif (
+        (level_escalated and level in ("주의", "경계", "심각"))
+        or score_change_7d >= 7.0
+        or (wwri >= 45.0 and len(triggers) >= 3)
+    ):
         alert_level = "주의"
-    elif len(triggers) >= 1 or wwri >= 25.0:
+    elif score_change_7d >= 4.0 or level_escalated or wwri >= 45.0:
         alert_level = "관심"
     else:
         alert_level = "일반"

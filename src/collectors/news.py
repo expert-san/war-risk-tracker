@@ -15,6 +15,8 @@ SEARCH_QUERIES_EN = [
     "cyberattack power grid OR undersea cable cut OR GPS jamming military",
     "Strait of Hormuz OR Suez Canal blockade OR tanker attack",
     "embassy closed OR diplomats recalled OR declaration of war OR sanctions escalation",
+    "airspace closed OR NOTAM OR flights diverted military",
+    "\"Level 4\" OR \"Level 3\" \"Do Not Travel\" OR \"travel advisory\" conflict",
     "USFK OR \"US Forces Korea\" dependents OR family evacuation OR NEO OR ordered departure",
     "\"US embassy\" Seoul evacuation OR \"leave South Korea\" OR \"Do Not Travel\""
 ]
@@ -28,6 +30,8 @@ SEARCH_QUERIES_KO = [
     "사이버 공격 전력망 OR 해저케이블 절단 OR GPS 교란",
     "호르무즈 해협 봉쇄 OR 유조선 피격",
     "대사관 폐쇄 OR 국교 단절 OR 대피령",
+    "영공 폐쇄 OR 민항기 우회 OR 운항 중단 군사",
+    "외교부 여행경보 3단계 OR 4단계 OR 출국 권고",
     "주한미군 가족 철수 OR 소개작전 OR 비전투원 대피",
     "주한 미국대사관 철수 OR 자국민 대피 OR 여행경보"
 ]
@@ -64,7 +68,11 @@ MILITARY_EVENT_TYPES = {
     ],
     "troop_movement": ["troop movement", "forces move", "convoy", "병력 이동", "부대 이동", "전진 배치"],
     "exercise": ["military drill", "joint exercise", "war games", "courageous channel", "군사훈련", "연합훈련", "합동훈련", "기동훈련"],
-    "mobilization": ["mobilization", "call-up", "reserve", "동원령", "예비군", "징집"],
+    "mobilization": [
+        "mobilization", "call-up", "reserve", "reservists", "state of emergency",
+        "martial law", "emergency defense budget", "nsc emergency",
+        "동원령", "예비군 소집", "징집", "비상사태", "계엄령", "국방비 긴급", "nsc 긴급"
+    ],
     "deployment": ["deployed", "missile battery", "carrier strike group", "air defense", "항모전단", "미사일 배치", "사드", "패트리어트"],
     "combat_action": ["air strike", "missile strike", "intercepted", "artillery", "공습", "미사일 발사", "포격", "요격", "교전"]
 }
@@ -102,13 +110,25 @@ THREAT_SIGNAL_TYPES = {
     ],
     "diplomatic_sanctions": [
         "embassy closed", "close embassy", "diplomats recalled", "sever ties",
-        "break diplomatic", "declaration of war", "do not travel", "martial law",
-        "대사관 폐쇄", "대사 소환", "국교 단절", "외교 단절", "선전포고", "전쟁 선포", "여행금지", "전면 제재"
+        "break diplomatic", "declaration of war", "war risk premium", "ammunition shortage",
+        "대사관 폐쇄", "대사 소환", "국교 단절", "외교 단절", "선전포고", "전쟁 선포",
+        "전면 제재", "전쟁 보험료", "탄약 부족", "항만 통제"
+    ],
+    "airspace_closure": [
+        "airspace closed", "airspace closure", "no-fly zone", "flights diverted",
+        "notam", "airlines suspend flights", "civilian flight rerouted",
+        "영공 폐쇄", "비행금지구역", "민항기 우회", "항공기 운항 중단", "영공 통제"
+    ],
+    "travel_advisory": [
+        "level 4: do not travel", "level 4 do not travel", "do not travel",
+        "level 3: reconsider travel", "ordered departure", "authorized departure",
+        "evacuate citizens", "travel warning",
+        "여행경보 4단계", "여행경보 3단계", "여행금지", "출국 권고", "철수 권고", "특별여행주의보"
     ]
 }
 
 
-def fetch_news_events(target_date: str = None, max_items: int = 65) -> List[Dict[str, Any]]:
+def fetch_news_events(target_date: str = None, max_items: int = 80) -> List[Dict[str, Any]]:
     """
     글로벌 RSS 및 Google News(영문/한국어) 검색 피드를 취합하여
     분쟁/군사 관련 최신 뉴스를 다각도로 수집합니다.
@@ -224,8 +244,8 @@ def extract_military_events(news_records: List[Dict[str, Any]], target_date: str
     region_map = {
         "동유럽": ["ukraine", "russia", "우크라이나", "러시아", "벨라루스", "nato", "폴란드"],
         "중동": ["israel", "iran", "gaza", "lebanon", "syria", "이스라엘", "이란", "가자", "레바논", "중동"],
-        "대만해협": ["taiwan", "china", "대만", "중국"],
-        "한반도": ["north korea", "south korea", "pyongyang", "usfk", "seoul", "북한", "평양", "한미", "비무장지대", "주한미군", "한국", "서울"],
+        "대만해협": ["taiwan strait", "adiz", "median line", "대만해협", "방공식별구역", "중간선", "대만 침공", "중국군", "taiwan military"],
+        "한반도": ["north korea", "pyongyang", "usfk", "dmz", "nll", "북한", "평양", "한미", "비무장지대", "주한미군", "한반도"],
         "홍해·아덴만": ["red sea", "houthi", "yemen", "홍해", "후티", "예멘", "아덴만"],
         "남중국해": ["south china sea", "philippines", "남중국해", "필리핀"]
     }
@@ -290,10 +310,10 @@ def extract_threat_signals(news_records: List[Dict[str, Any]], target_date: str 
 
     signals = []
     region_map = {
-        "동유럽": ["ukraine", "russia", "baltic", "finland", "estonia", "우크라이나", "러시아", "발트해", "nato"],
-        "중동": ["israel", "iran", "hormuz", "gaza", "lebanon", "syria", "이란", "이스라엘", "호르무즈", "중동"],
-        "대만해협": ["taiwan", "china", "대만", "중국"],
-        "한반도": ["north korea", "south korea", "pyongyang", "usfk", "북한", "평양", "주한미군", "한반도", "한국"],
+        "동유럽": ["ukraine", "russia", "baltic", "finland", "estonia", "우크라이나", "러시아", "발트해", "nato", "벨라루스"],
+        "중동": ["israel", "iran", "hormuz", "gaza", "lebanon", "syria", "이란", "이스라엘", "호르무즈", "중동", "레바논"],
+        "대만해협": ["taiwan strait", "adiz", "median line", "pla ", "pla navy", "대만해협", "방공식별구역", "중간선", "대만 침공", "중국군"],
+        "한반도": ["north korea", "pyongyang", "usfk", "dmz", "nll", "북한", "평양", "주한미군", "한반도", "비무장지대"],
         "홍해·아덴만": ["red sea", "houthi", "yemen", "suez", "홍해", "후티", "예멘", "수에즈"],
         "남중국해": ["south china sea", "philippines", "malacca", "남중국해", "필리핀", "말라카"]
     }

@@ -81,11 +81,12 @@ def run_pipeline(target_date: str = None) -> None:
         save_geopolitical_data(geopolitical_records, DB_PATH)
         print(f"    - Saved {len(geopolitical_records)} geopolitical indicators.")
 
-    # 7. 과거 이력 조회 및 WWRI 종합 위험지수 계산 (오늘 제외한 실제 최근 7일/30일 전 기준)
+    # 7. 과거 이력 조회 및 WWRI 종합 위험지수 계산 (오늘 제외한 실제 최근 7일/30일 전 및 직전 등급)
     history = get_recent_risk_history(40, DB_PATH)
     past_history = [h for h in history if h["date"] < target_date]
     prev_7d = past_history[-7]["wwri_score"] if len(past_history) >= 7 else (past_history[0]["wwri_score"] if past_history else None)
     prev_30d = past_history[-30]["wwri_score"] if len(past_history) >= 30 else (past_history[0]["wwri_score"] if past_history else None)
+    prev_level = past_history[-1]["risk_level"] if past_history else None
 
     print("7/7 Computing WWRI composite score & alerts...")
     score_data, alerts = evaluate_wwri(
@@ -97,7 +98,8 @@ def run_pipeline(target_date: str = None) -> None:
         geopolitical_records=geopolitical_records,
         threat_signals=threat_signals,
         prev_7d_score=prev_7d,
-        prev_30d_score=prev_30d
+        prev_30d_score=prev_30d,
+        prev_level=prev_level
     )
 
     # DB에 점수 및 경고 저장

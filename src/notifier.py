@@ -51,7 +51,9 @@ def format_daily_briefing(
             "cyber_warfare": "사이버·인프라",
             "nuclear_cbrn": "핵·화생방",
             "maritime_chokepoint": "해상봉쇄",
-            "diplomatic_sanctions": "외교·제재"
+            "diplomatic_sanctions": "외교·제재",
+            "airspace_closure": "영공폐쇄·NOTAM",
+            "travel_advisory": "공식 여행경보"
         }
         counts: Dict[str, int] = {}
         for s in threat_signals:

@@ -308,9 +308,10 @@ with col3:
 with col4:
     if latest_gpr is not None:
         st.metric(
-            label="🌍 동적 지정학 지수 (GPR)",
+            label="🌍 합성 지정학 지수 (GPR 추정)",
             value=f"{latest_gpr:.1f}",
-            delta=f"{latest_gpr - 100.0:+.1f} (평시 100 기준)"
+            delta=f"{latest_gpr - 100.0:+.1f} (평시 100 기준)",
+            help="외부 공식 GPR 원천값이 아닌, 수집 뉴스 밀도와 VIX·유가 변동을 결합한 자체 합성 추정치입니다."
         )
     else:
         st.metric(label="⚠️ 최근 감지된 경고", value=f"{len(df_alerts)} 건")
@@ -440,20 +441,22 @@ with c_right:
 
 st.divider()
 
-# 4. 신규: 특수 전쟁 전조 신호 모니터 (사이버전, 핵/화생방, 해상봉쇄, 외교단절/제재)
-st.subheader("🔎 특수 전쟁 전조 신호 모니터 (비대칭·인프라·핵·해상·외교)")
+# 4. 신규: 특수 전쟁 전조 신호 모니터 (6대 비대칭·인프라·핵·해상·외교·영공·여행경보)
+st.subheader("🔎 특수 전쟁 전조 신호 모니터 (6대 조기 경보)")
 signal_labels = {
     "cyber_warfare": "사이버전·인프라",
     "nuclear_cbrn": "핵·화생방",
     "maritime_chokepoint": "해상요충지 봉쇄",
-    "diplomatic_sanctions": "외교단절·제재"
+    "diplomatic_sanctions": "외교단절·제재",
+    "airspace_closure": "영공 폐쇄·NOTAM",
+    "travel_advisory": "공식 여행경보"
 }
 if not df_signals.empty:
-    s_cols = st.columns(4)
+    s_cols = st.columns(3)
     for idx, (stype, slabel) in enumerate(signal_labels.items()):
         sub_s = df_signals[df_signals["signal_type"] == stype]
         severe_n = int((sub_s["severity"] == "심각").sum()) if not sub_s.empty else 0
-        with s_cols[idx]:
+        with s_cols[idx % 3]:
             st.metric(label=slabel, value=f"{len(sub_s)}건", delta=f"심각 {severe_n}건" if severe_n else "심각 0건")
 
     df_sig_disp = df_signals.copy()
@@ -499,7 +502,7 @@ with c_market:
             else:
                 st.info("식량·해운·반도체 지표는 다음 수집 실행부터 표시됩니다.")
         with tab_macro:
-            sub = df_market[df_market["category"].isin(["fx", "fx_kr", "volatility", "bonds", "benchmark", "benchmark_kr"])]
+            sub = df_market[df_market["category"].isin(["fx", "fx_kr", "fx_tw", "fx_safe", "credit", "volatility", "bonds", "benchmark", "benchmark_kr", "benchmark_jp"])]
             st.dataframe(sub[["name", "price", "change_1d", "change_7d", "change_30d"]].rename(columns=rename_cols), use_container_width=True, hide_index=True)
     else:
         st.info("시장 데이터 준비 중")
